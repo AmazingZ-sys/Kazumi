@@ -93,11 +93,14 @@ void main() {
     test(
       'routes protected $resource comments and retains authorization',
       () async {
+        await GStorage.putSetting(SettingsKeys.bangumiSyncEnable, true);
+        await GStorage.putSetting(
+          SettingsKeys.bangumiAccessToken,
+          'test-access-token',
+        );
         await BangumiClient.instance.get(
           'https://next.bgm.tv/p1/$resource/1/comments',
           queryParameters: {'limit': 10, 'offset': 20},
-          requiresAuth: true,
-          accessToken: 'test-access-token',
         );
         final request = adapter.requests.single;
         expectProtectedRoute(request, 'next.bgm.tv');
@@ -109,20 +112,27 @@ void main() {
   }
 
   test(
-    'keeps other public and account requests on the selected mirror',
+    'keeps public requests on the mirror and routes authenticated requests over ECH',
     () async {
-      for (final path in ['/v0/subjects/1', '/v0/me']) {
-        await BangumiClient.instance.get(
-          'https://api.bgm.tv$path',
-          requiresAuth: true,
-          accessToken: 'test-access-token',
-        );
-        final request = adapter.requests.last;
-        expect(request.uri, Uri.parse('https://api.kazumi.fyi$path'));
-        expect(request.extra['ech'], isNull);
-        expect(request.headers['Authorization'], 'Bearer test-access-token');
-        expect(request.headers.containsKey('X-Signature'), isFalse);
-      }
+      await BangumiClient.instance.get('https://api.bgm.tv/v0/subjects/1');
+      final publicRequest = adapter.requests.last;
+      expect(
+        publicRequest.uri,
+        Uri.parse('https://api.kazumi.fyi/v0/subjects/1'),
+      );
+      expect(publicRequest.extra['ech'], isNull);
+      expect(publicRequest.headers.containsKey('X-Signature'), isFalse);
+
+      await BangumiClient.instance.get(
+        'https://api.bgm.tv/v0/me',
+        requiresAuth: true,
+        accessToken: 'test-access-token',
+      );
+      final authRequest = adapter.requests.last;
+      expect(authRequest.uri, Uri.parse('https://api.bgm.tv/v0/me'));
+      expect(authRequest.extra['ech'], isTrue);
+      expect(authRequest.headers['Authorization'], 'Bearer test-access-token');
+      expect(authRequest.headers.containsKey('X-Signature'), isFalse);
     },
   );
 
@@ -211,13 +221,16 @@ void main() {
         test(
           'retries $resource comments on next.bgm.tv and retains user token',
           () async {
+            await GStorage.putSetting(SettingsKeys.bangumiSyncEnable, true);
+            await GStorage.putSetting(
+              SettingsKeys.bangumiAccessToken,
+              'test-access-token',
+            );
             adapter.respond = (request) =>
                 _response(request.uri.host == 'api.kazumi.fyi' ? 401 : 200);
             await BangumiClient.instance.get(
               'https://next.bgm.tv/p1/$resource/1/comments',
               queryParameters: {'limit': 10, 'offset': 20},
-              requiresAuth: true,
-              accessToken: 'test-access-token',
             );
             expect(adapter.requests, hasLength(2));
             expect(adapter.requests.last.uri.host, 'next.bgm.tv');
