@@ -5,6 +5,11 @@ enum SuperResolutionMode {
     storageValue: 1,
     label: '关闭',
   ),
+  sharpen(
+    storageValue: 4,
+    label: '仅锐化',
+    description: '仅使用 Anime4K S 模型修复画面，保持原始分辨率',
+  ),
   efficiency(
     storageValue: 2,
     label: '效率档',
@@ -56,8 +61,9 @@ enum SuperResolutionShader {
   final String label;
   final String description;
 
-  /// Compute variants are only offered on Windows and Linux.
-  static bool get selectable => Platform.isWindows || Platform.isLinux;
+  /// Compute variants are offered on Windows, Linux, and Android.
+  static bool get selectable =>
+      Platform.isWindows || Platform.isLinux || Platform.isAndroid;
 
   static SuperResolutionShader fromStorageValue(int value) {
     if (!selectable) {

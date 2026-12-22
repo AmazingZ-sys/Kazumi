@@ -91,7 +91,7 @@ void main() {
 
   for (final resource in ['subjects', 'episodes', 'characters']) {
     test(
-      'routes protected $resource comments and retains authorization',
+      'routes protected $resource comments without authorization',
       () async {
         await GStorage.putSetting(SettingsKeys.bangumiSyncEnable, true);
         await GStorage.putSetting(
@@ -106,7 +106,7 @@ void main() {
         expectProtectedRoute(request, 'next.bgm.tv');
         expect(request.uri.path, '/p1/$resource/1/comments');
         expect(request.uri.queryParameters, {'limit': '10', 'offset': '20'});
-        expect(request.headers['Authorization'], 'Bearer test-access-token');
+        expect(request.headers.containsKey('Authorization'), isFalse);
       },
     );
   }
@@ -219,7 +219,7 @@ void main() {
 
       for (final resource in ['subjects', 'episodes', 'characters']) {
         test(
-          'retries $resource comments on next.bgm.tv and retains user token',
+          'retries $resource comments on next.bgm.tv without authorization',
           () async {
             await GStorage.putSetting(SettingsKeys.bangumiSyncEnable, true);
             await GStorage.putSetting(
@@ -235,10 +235,9 @@ void main() {
             expect(adapter.requests, hasLength(2));
             expect(adapter.requests.last.uri.host, 'next.bgm.tv');
             expect(adapter.requests.last.extra['ech'], isTrue);
-            expect(
-              adapter.requests.last.headers['Authorization'],
-              'Bearer test-access-token',
-            );
+            for (final request in adapter.requests) {
+              expect(request.headers.containsKey('Authorization'), isFalse);
+            }
           },
         );
       }

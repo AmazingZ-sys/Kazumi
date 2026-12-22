@@ -1,18 +1,16 @@
-import 'dart:ffi';
 import 'dart:io';
 
-import 'package:ffi/ffi.dart';
+import 'package:kazumi/services/platform/windows_package_identity.dart';
 import 'package:path/path.dart' as p;
 import 'package:path_provider_platform_interface/path_provider_platform_interface.dart';
 import 'package:path_provider_windows/path_provider_windows.dart';
 import 'package:win32/win32.dart';
 
-/// Routes app support data through the package's physical LocalCache path,
-/// since renames via the redirected AppData path fail across volumes when the
-/// package is installed on a non-system drive.
+/// Routes app support and cache data through the package's physical
+/// LocalCache path, since renames via the redirected AppData path fail across
+/// volumes when the package is installed on a non-system drive.
 void registerMsixPathProvider() {
-  if (!Platform.isWindows) return;
-  final packageFamilyName = _currentPackageFamilyName();
+  final packageFamilyName = currentPackageFamilyName;
   if (packageFamilyName == null) return;
   PathProviderPlatform.instance = _MsixPathProvider(packageFamilyName);
 }
@@ -23,16 +21,32 @@ class _MsixPathProvider extends PathProviderWindows {
   final String packageFamilyName;
 
   @override
-  Future<String?> getApplicationSupportPath() async {
-    final virtualPath = await super.getApplicationSupportPath();
-    final [roamingAppData, localAppData] = await Future.wait<String?>([
-      getPath(FOLDERID_RoamingAppData),
+  Future<String?> getApplicationSupportPath() async => _physicalPath(
+    await super.getApplicationSupportPath(),
+    FOLDERID_RoamingAppData,
+    'Roaming',
+  );
+
+  @override
+  Future<String?> getApplicationCachePath() async => _physicalPath(
+    await super.getApplicationCachePath(),
+    FOLDERID_LocalAppData,
+    'Local',
+  );
+
+  Future<String?> _physicalPath(
+    String? virtualPath,
+    String folderId,
+    String redirectedName,
+  ) async {
+    final [appData, localAppData] = await Future.wait<String?>([
+      getPath(folderId),
       getPath(FOLDERID_LocalAppData),
     ]);
     if (virtualPath == null ||
-        roamingAppData == null ||
+        appData == null ||
         localAppData == null ||
-        !p.isWithin(roamingAppData, virtualPath)) {
+        !p.isWithin(appData, virtualPath)) {
       return virtualPath;
     }
     final physicalPath = p.join(
@@ -40,29 +54,10 @@ class _MsixPathProvider extends PathProviderWindows {
       'Packages',
       packageFamilyName,
       'LocalCache',
-      'Roaming',
-      p.relative(virtualPath, from: roamingAppData),
+      redirectedName,
+      p.relative(virtualPath, from: appData),
     );
     // Folders that already existed in the real AppData are not redirected.
     return Directory(physicalPath).existsSync() ? physicalPath : virtualPath;
   }
 }
-
-final _getCurrentPackageFamilyName = DynamicLibrary.open('kernel32.dll')
-    .lookupFunction<Int32 Function(Pointer<Uint32>, Pointer<Utf16>),
-        int Function(Pointer<Uint32>, Pointer<Utf16>)>(
-  'GetCurrentPackageFamilyName',
-);
-
-String? _currentPackageFamilyName() => using((arena) {
-      final length = arena<Uint32>();
-      if (_getCurrentPackageFamilyName(length, nullptr) !=
-          ERROR_INSUFFICIENT_BUFFER) {
-        return null;
-      }
-      final name = arena<Uint16>(length.value).cast<Utf16>();
-      if (_getCurrentPackageFamilyName(length, name) != ERROR_SUCCESS) {
-        return null;
-      }
-      return name.toDartString();
-    });

@@ -59,6 +59,7 @@ class PackageTests(unittest.TestCase):
         source = root / 'build/windows/x64/runner/Release'
         (source / 'data').mkdir(parents=True)
         (source / 'kazumi.exe').write_bytes(b'unsigned app')
+        (source / 'kazumi_update.exe').write_bytes(b'unsigned updater')
         (source / 'flutter_windows.dll').write_bytes(b'third party dll')
         (source / 'data/app.so').write_bytes(b'app data')
         output = root / 'export'
@@ -96,12 +97,17 @@ class PackageTests(unittest.TestCase):
                              ['Kazumi_1.2.3+4_windows_x64.zip', 'Kazumi_1.2.3+4_windows_x64_setup.exe'])
             self.assertEqual(sum(call.args[0][0] == 'flutter' for call in run.call_args_list), 1)
 
-    def test_windows_signs_app_before_both_packages_and_then_installer(self):
+    def test_windows_signs_app_and_updater_before_packaging(self):
         with tempfile.TemporaryDirectory() as temp:
             root = Path(temp)
             builder = self.windows_builder(root, 'both')
             events = []
             real_zip = self.pkg.zip_directory
+            signed_files = {
+                'kazumi.exe': b'signed app',
+                'kazumi_update.exe': b'signed updater',
+                'Kazumi_1.2.3+4_windows_x64_setup.exe': b'signed installer',
+            }
 
             def run(command):
                 if command[0] == 'flutter':
@@ -110,13 +116,14 @@ class PackageTests(unittest.TestCase):
                     events.append('installer')
                     source = Path(next(arg.split('=', 1)[1] for arg in command if str(arg).startswith('/DSourceDir=')))
                     self.assertEqual((source / 'kazumi.exe').read_bytes(), b'signed app')
+                    self.assertEqual((source / 'kazumi_update.exe').read_bytes(), b'signed updater')
                     self.windows_command(command)
                 else:
                     self.assertIn('-Mode', command)
                     self.assertEqual(command[command.index('-Mode') + 1], 'sign')
                     path = Path(command[command.index('-FilePath') + 1])
                     events.append(f'sign:{path.name}')
-                    path.write_bytes(b'signed app' if path.name == 'kazumi.exe' else b'signed installer')
+                    path.write_bytes(signed_files[path.name])
                     self.assertNotIn('private test password', [str(arg) for arg in command])
 
             def archive(source, destination):
@@ -127,15 +134,16 @@ class PackageTests(unittest.TestCase):
                     patch.object(builder, 'run', side_effect=run), \
                     patch.object(self.pkg, 'zip_directory', side_effect=archive):
                 artifacts = builder.build('windows')
-            self.assertEqual(events, ['build', 'sign:kazumi.exe', 'zip', 'installer',
+            self.assertEqual(events, ['build', 'sign:kazumi.exe', 'sign:kazumi_update.exe', 'zip', 'installer',
                                       'sign:Kazumi_1.2.3+4_windows_x64_setup.exe'])
             with zipfile.ZipFile(artifacts[0]) as archive:
                 self.assertEqual(archive.read('kazumi.exe'), b'signed app')
+                self.assertEqual(archive.read('kazumi_update.exe'), b'signed updater')
                 self.assertEqual(archive.read('flutter_windows.dll'), b'third party dll')
             self.assertEqual(artifacts[1].read_bytes(), b'signed installer')
 
     def test_windows_signing_failure_exports_neither_format(self):
-        for fail_on in ('kazumi.exe', 'Kazumi_1.2.3+4_windows_x64_setup.exe'):
+        for fail_on in ('kazumi.exe', 'kazumi_update.exe', 'Kazumi_1.2.3+4_windows_x64_setup.exe'):
             with self.subTest(fail_on=fail_on), tempfile.TemporaryDirectory() as temp:
                 root = Path(temp)
                 builder = self.windows_builder(root, 'both')
@@ -150,6 +158,17 @@ class PackageTests(unittest.TestCase):
                     with self.assertRaises(subprocess.CalledProcessError):
                         builder.build('windows')
                 self.assertEqual(list(builder.output.iterdir()), [])
+
+    def test_windows_missing_updater_exports_neither_format(self):
+        with tempfile.TemporaryDirectory() as temp, patch.dict(self.pkg.os.environ, {}, clear=True):
+            root = Path(temp)
+            builder = self.windows_builder(root, 'both')
+            (root / 'build/windows/x64/runner/Release/kazumi_update.exe').unlink()
+            with patch.object(builder, 'run') as run:
+                with self.assertRaisesRegex(FileNotFoundError, r'kazumi_update\.exe'):
+                    builder.build('windows')
+            run.assert_called_once_with(builder.build_command('windows'))
+            self.assertEqual(list(builder.output.iterdir()), [])
 
     def test_windows_partial_signing_configuration_fails_before_build(self):
         for present in ('KAZUMI_WINDOWS_PFX', 'KAZUMI_WINDOWS_PFX_PASSWORD', 'KAZUMI_WINDOWS_CERT_SHA256'):

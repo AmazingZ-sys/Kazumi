@@ -210,11 +210,13 @@ class Builder:
                           '-format', 'UDZO', stage / f'{stem}.dmg'])
             elif target == 'windows':
                 source = self.require(self.root / 'build/windows/x64/runner/Release')
-                self.require(source / 'kazumi.exe')
+                app = self.require(source / 'kazumi.exe')
+                updater = self.require(source / 'kazumi_update.exe')
                 self.require(source / 'flutter_windows.dll')
                 self.require(source / 'data')
                 if signing:
-                    self.sign_windows(source / 'kazumi.exe')
+                    self.sign_windows(app)
+                    self.sign_windows(updater)
                 if self.options.windows_format in ('zip', 'both'):
                     zip_directory(source, stage / f'{stem}_x64.zip')
                 if self.options.windows_format in ('exe', 'both'):

@@ -143,7 +143,7 @@ class BangumiClient {
     return response.data;
   }
 
-  /// User-scoped requests always reach the official API over ECH.
+  /// Requests carrying the access token only reach the official API over ECH.
   /// Local builds may lack the private mirror signing credentials; protected
   /// public requests fall back to the official API over ECH.
   BangumiAcceleration _route(
@@ -176,14 +176,11 @@ class BangumiClient {
     Object? data,
   }) {
     final headers = <String, dynamic>{...bangumiHTTPHeader};
-    final bangumiSyncEnable = GStorage.getSetting(
-      SettingsKeys.bangumiSyncEnable,
-    );
     final token =
         (accessToken ??
                 GStorage.getSetting<String>(SettingsKeys.bangumiAccessToken))
             .trim();
-    if ((requiresAuth || bangumiSyncEnable) && token.isNotEmpty) {
+    if (requiresAuth && route == BangumiAcceleration.ech && token.isNotEmpty) {
       headers['Authorization'] = 'Bearer $token';
     }
     if (route == BangumiAcceleration.mirror &&

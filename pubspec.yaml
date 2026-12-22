@@ -1,11 +1,11 @@
 name: kazumi
 description: "A new Flutter project."
 publish_to: "none"
-version: 2.4.8+20408
+version: 2.5.1+20501
 
 environment:
   sdk: ">=3.10.0 <4.0.0"
-  flutter: ">=3.50.2"
+  flutter: ">=3.50.3"
 
 dependencies:
   flutter:
@@ -31,6 +31,7 @@ dependencies:
   flutter_cache_manager: ^3.4.1
   ech_http: ^0.2.4
   http: ^1.6.0
+  archive: ^4.0.9
   image: ^4.8.0
   file_picker: ^10.3.7
 
@@ -90,20 +91,17 @@ dependencies:
   webview_windows:
     git:
       url: https://github.com/Predidit/flutter-webview-windows.git
-      ref: 2b3306d2bfb9f22cbb328743b60e547cf50f0c3c
-  desktop_webview_window:
-    git:
-      url: https://github.com/Predidit/linux_webview_window.git
-      ref: 8b0d1a625795f2ec679f844349e11f77249f41b0
+      ref: 742668be8b0ff3c6990431d5cd89c4fd521b598c
+  webkit_webview: ^0.1.1
   media_kit:
     git:
       url: https://github.com/Predidit/media-kit.git
-      ref: 7b5dd6cd72cf7f98def6ad8a71f67f9817b296be
+      ref: cb24ad3ba9b3095ff1f6737d756a5f67cdb0796b
       path: ./media_kit
   media_kit_video:
     git:
       url: https://github.com/Predidit/media-kit.git
-      ref: 7b5dd6cd72cf7f98def6ad8a71f67f9817b296be
+      ref: cb24ad3ba9b3095ff1f6737d756a5f67cdb0796b
       path: ./media_kit_video
   macos_secure_bookmarks: ^0.2.1
 
