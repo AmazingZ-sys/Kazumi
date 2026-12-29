@@ -6,7 +6,7 @@ import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:hive_ce/hive.dart';
 import 'package:kazumi/bean/dialog/dialog_helper.dart';
-import 'package:kazumi/pages/plugin_editor/rule_dialogs.dart';
+import 'package:kazumi/pages/plugin_editor/plugin_view_page.dart';
 import 'package:kazumi/pages/plugin_editor/tvbox_config_page.dart';
 import 'package:kazumi/pages/plugin_editor/tvbox_source_editor_page.dart';
 import 'package:kazumi/pages/search/drama_search_page.dart';
@@ -279,18 +279,12 @@ void main() {
   testWidgets('add rules offers TVBox configuration management', (
     tester,
   ) async {
-    await _mount(
-      tester,
-      Builder(
-        builder: (context) => Scaffold(
-          body: TextButton(
-            onPressed: () => showRuleAddDialog(context),
-            child: const Text('打开'),
-          ),
-        ),
-      ),
+    final controller = PluginsController(
+      catalogLoader: (_) async => [],
+      pluginJsonWriter: (_) async {},
     );
-    await tester.tap(find.text('打开'));
+    await _mount(tester, PluginViewPage(controller: controller));
+    await tester.tap(find.byTooltip('添加规则'));
     await tester.pumpAndSettle();
     expect(find.text('影视仓配置'), findsOneWidget);
   });

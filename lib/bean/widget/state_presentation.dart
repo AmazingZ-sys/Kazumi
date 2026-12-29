@@ -1,4 +1,5 @@
 import 'package:flutter/material.dart';
+import 'package:kazumi/bean/widget/expressive_motion.dart';
 import 'package:material_new_shapes/material_new_shapes.dart';
 
 class StateIconBadge extends StatelessWidget {
@@ -23,14 +24,37 @@ class StateIconBadge extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) => ExcludeSemantics(
-        child: ClipPath(
-          clipper: _StateShapeClipper(shape ?? MaterialShapes.cookie4Sided),
-          child: ColoredBox(
-            color: backgroundColor,
-            child: SizedBox.square(
-              dimension: size,
-              child: Icon(icon, size: iconSize, color: foregroundColor),
-            ),
+        child: ShapeBadge(
+          shape: shape ?? MaterialShapes.cookie4Sided,
+          size: size,
+          color: backgroundColor,
+          child: Icon(icon, size: iconSize, color: foregroundColor),
+        ),
+      );
+}
+
+class ShapeBadge extends StatelessWidget {
+  const ShapeBadge({
+    super.key,
+    required this.shape,
+    required this.size,
+    required this.color,
+    required this.child,
+  });
+
+  final RoundedPolygon shape;
+  final double size;
+  final Color color;
+  final Widget child;
+
+  @override
+  Widget build(BuildContext context) => ClipPath(
+        clipper: _StateShapeClipper(shape),
+        child: ColoredBox(
+          color: color,
+          child: SizedBox.square(
+            dimension: size,
+            child: Center(child: child),
           ),
         ),
       );
@@ -115,6 +139,95 @@ class StateActionButton extends StatelessWidget {
                 label,
               ],
             ),
+    );
+  }
+}
+
+class MediumIconButton extends StatelessWidget {
+  const MediumIconButton({
+    super.key,
+    required this.tooltip,
+    required this.icon,
+    required this.onPressed,
+    this.foregroundColor,
+  });
+
+  final String tooltip;
+  final IconData icon;
+  final VoidCallback? onPressed;
+  final Color? foregroundColor;
+
+  @override
+  Widget build(BuildContext context) {
+    final colors = Theme.of(context).colorScheme;
+    return IconButton.filledTonal(
+      tooltip: tooltip,
+      style: IconButton.styleFrom(
+        fixedSize: const Size.square(56),
+        visualDensity: VisualDensity.standard,
+        backgroundColor: colors.surfaceContainerHigh,
+        foregroundColor: foregroundColor ?? colors.onSurfaceVariant,
+      ),
+      onPressed: onPressed,
+      icon: Icon(icon),
+    );
+  }
+}
+
+/// Springs a button between the resting and pressed shapes of [style].
+class SpringButtonShape extends StatefulWidget {
+  const SpringButtonShape({
+    super.key,
+    required this.style,
+    required this.builder,
+  });
+
+  final ButtonStyle style;
+  final Widget Function(ButtonStyle style, WidgetStatesController states)
+      builder;
+
+  @override
+  State<SpringButtonShape> createState() => _SpringButtonShapeState();
+}
+
+class _SpringButtonShapeState extends State<SpringButtonShape> {
+  final _states = WidgetStatesController();
+  bool _pressed = false;
+
+  @override
+  void initState() {
+    super.initState();
+    _states.addListener(_handleStates);
+  }
+
+  @override
+  void dispose() {
+    _states.dispose();
+    super.dispose();
+  }
+
+  void _handleStates() => runOutsideBuild(() {
+        if (!mounted) return;
+        final pressed = _states.value.contains(WidgetState.pressed);
+        if (pressed != _pressed) setState(() => _pressed = pressed);
+      });
+
+  @override
+  Widget build(BuildContext context) {
+    final shape = widget.style.shape!;
+    final rest = shape.resolve(const {});
+    final pressed = shape.resolve(const {WidgetState.pressed});
+    return SpringBuilder(
+      value: _pressed ? 1 : 0,
+      spring: ExpressiveMotion.fastSpatial,
+      builder: (context, press, _) => widget.builder(
+        widget.style.copyWith(
+          shape:
+              WidgetStatePropertyAll(OutlinedBorder.lerp(rest, pressed, press)),
+          animationDuration: Duration.zero,
+        ),
+        _states,
+      ),
     );
   }
 }

@@ -236,7 +236,7 @@ class _SkipRulesDialog extends StatelessWidget {
         icon: const Icon(Icons.warning_amber_rounded),
         title: const Text('暂不添加番剧来源？'),
         content: const Text(
-          '尚未添加番剧来源，无法从番剧站点搜索和播放。之后也可以在规则管理的规则仓库中添加。',
+          '尚未添加番剧来源，无法从番剧站点搜索和播放。之后可以在「设置 → 规则 → 规则仓库」中添加。',
         ),
         actions: [
           TextButton(
