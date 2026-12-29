@@ -4,6 +4,7 @@ import 'package:dio/dio.dart';
 import 'package:kazumi/request/clients/download_http_client.dart';
 import 'package:kazumi/request/core/network_exception.dart';
 import 'package:kazumi/services/logging/logger.dart';
+import 'package:kazumi/services/network/update_system_proxy.dart';
 import 'package:kazumi/services/update/update_download_source.dart';
 import 'package:kazumi/utils/crypto.dart';
 
@@ -128,7 +129,9 @@ Future<String> downloadUpdateFile({
   final downloadDir = await file.parent.createTemp('kazumi-update-');
   try {
     final partial = File('${downloadDir.path}/download.part');
-    await DownloadHttpClient.instance.download(
+    await UpdateSystemProxy.refresh();
+    checkCancelled();
+    await DownloadHttpClient.updater.download(
       url,
       partial.path,
       cancelToken: cancelToken,

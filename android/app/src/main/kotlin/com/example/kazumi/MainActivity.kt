@@ -14,6 +14,7 @@ import android.graphics.drawable.Drawable
 import android.os.Build
 import android.os.Bundle
 import android.os.StatFs
+import android.net.ConnectivityManager
 import android.net.Uri
 import android.app.PictureInPictureParams
 import android.graphics.drawable.Icon
@@ -134,6 +135,28 @@ class MainActivity: AudioServiceActivity() {
                 result.notImplemented()
             }
         }
+
+        MethodChannel(flutterEngine.dartExecutor.binaryMessenger, "com.predidit.kazumi/proxy")
+            .setMethodCallHandler { call, result ->
+                if (call.method != "getSystemProxy") {
+                    result.notImplemented()
+                    return@setMethodCallHandler
+                }
+                val proxy = getSystemService(ConnectivityManager::class.java)?.defaultProxy
+                val host = proxy?.host
+                if (proxy == null || host.isNullOrBlank() || proxy.port !in 1..65535 ||
+                    proxy.pacFileUrl?.toString()?.isNotEmpty() == true
+                ) {
+                    result.success(null)
+                    return@setMethodCallHandler
+                }
+                val endpoint = listOf(host, proxy.port)
+                result.success(mapOf(
+                    "http" to endpoint,
+                    "https" to endpoint,
+                    "bypass" to proxy.exclusionList.toList(),
+                ))
+            }
 
         MethodChannel(flutterEngine.dartExecutor.binaryMessenger, STORAGE_CHANNEL).setMethodCallHandler { call, result ->
             if (call.method == "getAvailableStorage") {

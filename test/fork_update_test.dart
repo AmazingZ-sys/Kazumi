@@ -3,6 +3,7 @@ import 'dart:convert';
 import 'dart:io';
 import 'dart:typed_data';
 
+import 'package:crypto/crypto.dart';
 import 'package:dio/dio.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart' show MethodCall, MethodChannel;
@@ -66,8 +67,8 @@ void main() {
   setUp(() {
     DioFactory.reset();
     adapter = _RecordingAdapter();
-    DioFactory.downloadDio.httpClientAdapter.close();
-    DioFactory.downloadDio.httpClientAdapter = adapter;
+    DioFactory.updateDio.httpClientAdapter.close();
+    DioFactory.updateDio.httpClientAdapter = adapter;
   });
 
   tearDownAll(() async {
@@ -242,6 +243,57 @@ void main() {
     );
     expect(adapter.requests, isEmpty);
   });
+
+  test(
+    'downloads and verifies redirected update assets via the system proxy',
+    () async {
+      const channel = MethodChannel('com.predidit.kazumi/proxy');
+      final messenger =
+          TestDefaultBinaryMessengerBinding.instance.defaultBinaryMessenger;
+      final proxy = await HttpServer.bind(InternetAddress.loopbackIPv4, 0);
+      final overrides = HttpOverrides.current;
+      HttpOverrides.global = null;
+      DioFactory.reset();
+      addTearDown(() async {
+        DioFactory.reset();
+        HttpOverrides.global = overrides;
+        messenger.setMockMethodCallHandler(channel, null);
+        await proxy.close(force: true);
+      });
+      messenger.setMockMethodCallHandler(channel, (call) async {
+        expect(call.method, 'getSystemProxy');
+        return {
+          'http': [proxy.address.address, proxy.port],
+        };
+      });
+
+      final requests = <Uri>[];
+      final release = Uri.parse('http://github.test/download/update.apk');
+      final asset = Uri.parse('http://release-assets.test/update.apk');
+      final bytes = utf8.encode('update package');
+      proxy.listen((request) async {
+        requests.add(request.uri);
+        final response = request.response;
+        if (request.uri == release) {
+          await response.redirect(asset);
+        } else {
+          response.add(bytes);
+          await response.close();
+        }
+      });
+
+      final file = await downloadUpdateFile(
+        url: release.toString(),
+        filePath: '${directory.path}/proxied-update.apk',
+        expectedHash: sha256.convert(bytes).toString(),
+        cancelToken: CancelToken(),
+        onReceiveProgress: (_, _) {},
+      );
+
+      expect(requests, [release, asset]);
+      expect(await File(file).readAsBytes(), bytes);
+    },
+  );
 
   test('cached packages are reused only after their SHA256 matches', () async {
     final file = File('${directory.path}/verified.apk');

@@ -1,4 +1,5 @@
 import Cocoa
+import CFNetwork
 import FlutterMacOS
 import SwiftUI
 import AVKit
@@ -39,6 +40,28 @@ class AppDelegate: FlutterAppDelegate {
                 result(FlutterMethodNotImplemented)
             }
         });
+
+        let proxyChannel = FlutterMethodChannel(
+            name: "com.predidit.kazumi/proxy", binaryMessenger: controller.engine.binaryMessenger
+        )
+        proxyChannel.setMethodCallHandler { call, result in
+            guard call.method == "getSystemProxy" else {
+                result(FlutterMethodNotImplemented)
+                return
+            }
+            let settings = CFNetworkCopySystemProxySettings()?.takeRetainedValue() as? [String: Any] ?? [:]
+            var proxy: [String: Any] = [:]
+            for scheme in ["HTTP", "HTTPS"] {
+                if settings["\(scheme)Enable"] as? Int == 1,
+                   let host = settings["\(scheme)Proxy"] as? String,
+                   let port = settings["\(scheme)Port"] as? Int {
+                    proxy[scheme.lowercased()] = [host, port] as [Any]
+                }
+            }
+            proxy["bypass"] = settings[kCFNetworkProxiesExceptionsList as String] as? [String]
+            proxy["bypassLocal"] = settings[kCFNetworkProxiesExcludeSimpleHostnames as String] as? Int == 1
+            result(proxy)
+        }
 
         let storageChannel = FlutterMethodChannel.init(name: "com.predidit.kazumi/storage", binaryMessenger: controller.engine.binaryMessenger)
         storageChannel.setMethodCallHandler({

@@ -8,7 +8,7 @@ import 'package:kazumi/services/network/proxy_manager.dart';
 import 'package:kazumi/services/storage/storage.dart';
 import 'package:win32/win32.dart';
 
-/// Snapshot of the Windows system proxy configuration.
+/// Snapshot of a fixed system HTTP proxy configuration.
 class SystemProxyState {
   const SystemProxyState({
     this.httpProxy,
@@ -23,6 +23,38 @@ class SystemProxyState {
   final bool bypassLocal;
 
   bool get hasProxy => httpProxy != null || httpsProxy != null;
+
+  String findProxy(Uri url) {
+    if (_shouldBypass(url)) return 'DIRECT';
+    final proxy = url.scheme == 'https' ? httpsProxy : httpProxy;
+    return proxy == null ? 'DIRECT' : 'PROXY ${proxy.$1}:${proxy.$2}';
+  }
+
+  /// Loopback always bypasses. Patterns containing a port match `host:port`.
+  bool _shouldBypass(Uri url) {
+    final host = url.host.toLowerCase();
+    if (host.isEmpty ||
+        host == 'localhost' ||
+        host == '::1' ||
+        host.startsWith('127.')) {
+      return true;
+    }
+    if (bypassLocal && !host.contains('.') && !host.contains(':')) return true;
+    return bypassPatterns.any(
+      (pattern) => _matchesPattern(pattern, host, url.port),
+    );
+  }
+
+  static bool _matchesPattern(String pattern, String host, int port) {
+    var target = host;
+    final colon = pattern.lastIndexOf(':');
+    if (colon > 0 && int.tryParse(pattern.substring(colon + 1)) != null) {
+      target = '$host:$port';
+    }
+    final regex =
+        RegExp('^${RegExp.escape(pattern).replaceAll(r'\*', '.*')}\$');
+    return regex.hasMatch(target);
+  }
 
   bool sameAs(SystemProxyState other) {
     if (httpProxy != other.httpProxy || httpsProxy != other.httpsProxy) {
@@ -95,13 +127,7 @@ class SystemProxyService {
   /// PAC-style callback for `HttpClient.findProxy`; never throws.
   static String findProxy(Uri url) {
     try {
-      if (!isActive) return 'DIRECT';
-      final state = _state;
-      if (_shouldBypass(url, state)) return 'DIRECT';
-      final proxy =
-          url.scheme == 'https' ? state.httpsProxy : state.httpProxy;
-      if (proxy == null) return 'DIRECT';
-      return 'PROXY ${proxy.$1}:${proxy.$2}';
+      return isActive ? _state.findProxy(url) : 'DIRECT';
     } catch (_) {
       return 'DIRECT';
     }
@@ -175,37 +201,6 @@ class SystemProxyService {
       if (entry.isNotEmpty) patterns.add(entry);
     }
     return (patterns, bypassLocal);
-  }
-
-  /// Loopback always bypasses; `<local>` matches dotless hostnames;
-  /// patterns containing a `:port` match against `host:port`.
-  static bool _shouldBypass(Uri url, SystemProxyState state) {
-    final host = url.host.toLowerCase();
-    if (host.isEmpty) return true;
-    if (_isLoopback(host)) return true;
-    if (state.bypassLocal && !host.contains('.') && !host.contains(':')) {
-      return true;
-    }
-    for (final pattern in state.bypassPatterns) {
-      if (_matchesPattern(pattern, host, url.port)) return true;
-    }
-    return false;
-  }
-
-  static bool _isLoopback(String host) {
-    if (host == 'localhost' || host == '::1') return true;
-    return host.startsWith('127.');
-  }
-
-  static bool _matchesPattern(String pattern, String host, int port) {
-    var target = host;
-    final colon = pattern.lastIndexOf(':');
-    if (colon > 0 && int.tryParse(pattern.substring(colon + 1)) != null) {
-      target = '$host:$port';
-    }
-    final regex =
-        RegExp('^${RegExp.escape(pattern).replaceAll(r'\*', '.*')}\$');
-    return regex.hasMatch(target);
   }
 
   static SystemProxyState _buildState(

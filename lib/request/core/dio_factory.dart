@@ -2,6 +2,7 @@ import 'package:dio/dio.dart';
 import 'package:kazumi/request/core/dio_logger_interceptor.dart';
 import 'package:kazumi/request/core/ech_adapter.dart';
 import 'package:kazumi/request/core/network_config.dart';
+import 'package:kazumi/services/network/update_system_proxy.dart';
 import 'package:kazumi/utils/http_headers.dart';
 
 class DioFactory {
@@ -12,6 +13,7 @@ class DioFactory {
   static Dio? _rulesRepoDio;
   static Dio? _pluginDio;
   static Dio? _downloadDio;
+  static Dio? _updateDio;
 
   static Dio get apiDio => _apiDio ??= _create(
     NetworkConfig.fromSettings(),
@@ -38,12 +40,18 @@ class DioFactory {
     },
   );
 
-  static Dio get downloadDio => _downloadDio ??= _create(
+  static Dio get downloadDio => _downloadDio ??= _createDownload();
+
+  static Dio get updateDio =>
+      _updateDio ??= _createDownload(findProxy: UpdateSystemProxy.findProxy);
+
+  static Dio _createDownload({String Function(Uri)? findProxy}) => _create(
     NetworkConfig.fromSettings(
       connectTimeout: const Duration(seconds: 15),
       receiveTimeout: const Duration(seconds: 30),
     ),
     defaultHeaders: {'user-agent': getRandomUA()},
+    findProxy: findProxy,
   );
 
   static Dio createForConfig(NetworkConfig config) {
@@ -57,17 +65,20 @@ class DioFactory {
     _rulesRepoDio?.close();
     _pluginDio?.close();
     _downloadDio?.close();
+    _updateDio?.close();
     _apiDio = null;
     _bangumiDio = null;
     _rulesRepoDio = null;
     _pluginDio = null;
     _downloadDio = null;
+    _updateDio = null;
   }
 
   static Dio _create(
     NetworkConfig config, {
     Map<String, dynamic> defaultHeaders = const {},
     bool ech = false,
+    String Function(Uri)? findProxy,
   }) {
     final dio = Dio(
       BaseOptions(
@@ -79,9 +90,10 @@ class DioFactory {
             status != null && status >= 200 && status < 300,
       ),
     );
+    final adapter = config.createAdapter(findProxy: findProxy);
     dio.httpClientAdapter = ech
-        ? EchAdapter(fallback: config.createAdapter(), config: config)
-        : config.createAdapter();
+        ? EchAdapter(fallback: adapter, config: config)
+        : adapter;
     if (config.enableLog) {
       dio.interceptors.add(DioLoggerInterceptor());
     }

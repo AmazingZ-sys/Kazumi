@@ -38,10 +38,12 @@ class NetworkConfig {
     return null;
   }
 
-  HttpClient createHttpClient() {
+  HttpClient createHttpClient({String Function(Uri)? findProxy}) {
     final client = HttpClient();
     if (hasProxy) {
       client.findProxy = (_) => 'PROXY $proxyHost:$proxyPort';
+    } else if (findProxy != null) {
+      client.findProxy = findProxy;
     } else if (Platform.isWindows) {
       client.findProxy = SystemProxyService.findProxy;
     }
@@ -51,8 +53,10 @@ class NetworkConfig {
     return client;
   }
 
-  IOHttpClientAdapter createAdapter() =>
-      IOHttpClientAdapter(createHttpClient: createHttpClient);
+  IOHttpClientAdapter createAdapter({String Function(Uri)? findProxy}) =>
+      IOHttpClientAdapter(
+        createHttpClient: () => createHttpClient(findProxy: findProxy),
+      );
 
   NetworkConfig copyWith({
     Duration? connectTimeout,

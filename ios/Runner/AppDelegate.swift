@@ -1,4 +1,5 @@
 import UIKit
+import CFNetwork
 import Flutter
 import AVKit
 import app_links
@@ -37,6 +38,31 @@ import app_links
             } else {
                 result(FlutterMethodNotImplemented)
             }
+        }
+
+        let proxyChannel = FlutterMethodChannel(
+            name: "com.predidit.kazumi/proxy",
+            binaryMessenger: engineBridge.applicationRegistrar.messenger()
+        )
+        proxyChannel.setMethodCallHandler { call, result in
+            guard call.method == "getSystemProxy" else {
+                result(FlutterMethodNotImplemented)
+                return
+            }
+            let settings = CFNetworkCopySystemProxySettings()?.takeRetainedValue() as? [String: Any] ?? [:]
+            var proxy: [String: Any] = [:]
+            for scheme in ["HTTP", "HTTPS"] {
+                if settings["\(scheme)Enable"] as? Int == 1,
+                   let host = settings["\(scheme)Proxy"] as? String,
+                   let port = settings["\(scheme)Port"] as? Int {
+                    proxy[scheme.lowercased()] = [host, port] as [Any]
+                }
+            }
+            // The Wi-Fi HTTP proxy also tunnels HTTPS connections on iOS.
+            proxy["https"] = proxy["https"] ?? proxy["http"]
+            proxy["bypass"] = settings["ExceptionsList"] as? [String]
+            proxy["bypassLocal"] = settings["ExcludeSimpleHostnames"] as? Int == 1
+            result(proxy)
         }
 
         let storageChannel = FlutterMethodChannel(

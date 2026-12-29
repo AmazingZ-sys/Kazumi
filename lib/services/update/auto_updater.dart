@@ -8,6 +8,7 @@ import 'package:kazumi/request/clients/download_http_client.dart';
 import 'package:kazumi/request/config/api_endpoints.dart';
 import 'package:kazumi/request/core/network_exception.dart';
 import 'package:kazumi/services/logging/logger.dart';
+import 'package:kazumi/services/network/update_system_proxy.dart';
 import 'package:kazumi/services/platform/app_exit.dart';
 import 'package:kazumi/services/platform/windows_package_identity.dart';
 import 'package:kazumi/services/update/update_download_source.dart';
@@ -128,7 +129,7 @@ class AutoUpdater {
 
   AutoUpdater._internal();
 
-  final DownloadHttpClient _downloadClient = DownloadHttpClient.instance;
+  final DownloadHttpClient _downloadClient = DownloadHttpClient.updater;
 
   List<InstallationType> _detectAvailableInstallationTypes() {
     if (Platform.isWindows) {
@@ -190,6 +191,7 @@ class AutoUpdater {
   }
 
   Future<Map<String, dynamic>?> _latestRelease() async {
+    await UpdateSystemProxy.refresh();
     final String raw;
     try {
       raw = await _downloadClient.getPlain(ApiEndpoints.latestApp);

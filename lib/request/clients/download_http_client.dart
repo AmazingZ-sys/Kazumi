@@ -3,9 +3,12 @@ import 'package:kazumi/request/core/dio_factory.dart';
 import 'package:kazumi/request/core/network_error_mapper.dart';
 
 class DownloadHttpClient {
-  DownloadHttpClient._();
+  DownloadHttpClient._(this._dio);
 
-  static final DownloadHttpClient instance = DownloadHttpClient._();
+  static final instance = DownloadHttpClient._(() => DioFactory.downloadDio);
+  static final updater = DownloadHttpClient._(() => DioFactory.updateDio);
+
+  final Dio Function() _dio;
 
   Future<Response<ResponseBody>> getStream(
     String url, {
@@ -14,7 +17,7 @@ class DownloadHttpClient {
     CancelToken? cancelToken,
   }) async {
     try {
-      return await DioFactory.downloadDio.get<ResponseBody>(
+      return await _dio().get<ResponseBody>(
         url,
         options: Options(
           headers: headers,
@@ -36,7 +39,7 @@ class DownloadHttpClient {
     ProgressCallback? onReceiveProgress,
   }) async {
     try {
-      final response = await DioFactory.downloadDio.get<String>(
+      final response = await _dio().get<String>(
         url,
         options: Options(
           headers: headers,
@@ -60,7 +63,7 @@ class DownloadHttpClient {
     ProgressCallback? onReceiveProgress,
   }) async {
     try {
-      await DioFactory.downloadDio.download(
+      await _dio().download(
         url,
         savePath,
         options: Options(headers: headers),
